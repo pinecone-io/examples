@@ -79,13 +79,17 @@ if pc.indexes.exists(INDEX_NAME):
     raise SystemExit(
         f"An index named {INDEX_NAME!r} already exists. Change INDEX_NAME and run again."
     )
-pc.indexes.create(
-    name=INDEX_NAME,
-    schema=schema,
-    deployment={"deployment_type": "managed", "cloud": "aws", "region": "us-east-1"},
-    timeout=300,
-)
 try:
+    pc.indexes.create(
+        name=INDEX_NAME,
+        schema=schema,
+        deployment={
+            "deployment_type": "managed",
+            "cloud": "aws",
+            "region": "us-east-1",
+        },
+        timeout=300,
+    )
     index = pc.index(name=INDEX_NAME)
     for start in range(0, len(docs), 96):
         index.documents.upsert(namespace=NAMESPACE, documents=docs[start : start + 96])
@@ -100,6 +104,10 @@ try:
         if len(probe.matches) >= len(docs):
             break
         time.sleep(15)
+    else:
+        raise TimeoutError(
+            f"Only {len(probe.matches)} of {len(docs)} products searchable after 600 s"
+        )
 
     def keyword(query, k=50):
         hits = index.documents.search(
@@ -162,4 +170,5 @@ try:
     for name, values in scores.items():
         print(f"{name:16s} mean NDCG@10 = {sum(values) / len(values):.3f}")
 finally:
-    pc.indexes.delete(name=INDEX_NAME)
+    if pc.indexes.exists(INDEX_NAME):
+        pc.indexes.delete(name=INDEX_NAME)
