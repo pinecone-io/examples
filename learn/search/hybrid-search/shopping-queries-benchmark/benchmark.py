@@ -9,6 +9,7 @@ import math
 import os
 import random
 import time
+import uuid
 
 import pandas as pd
 from pinecone import Pinecone, SchemaBuilder
@@ -18,6 +19,9 @@ EXAMPLES = "shopping_queries_dataset_examples.parquet"
 PRODUCTS = "shopping_queries_dataset_products.parquet"
 INDEX_NAME = "esci-product-search"
 NAMESPACE = "catalog"
+# Cleanup deletes the index only if it carries this tag. An index that another
+# run created under the same name is left alone.
+RUN_ID = uuid.uuid4().hex[:12]
 # Exact, substitute, complement, irrelevant
 GAINS = {"E": 1.0, "S": 0.1, "C": 0.01, "I": 0.0}
 
@@ -88,6 +92,7 @@ try:
             "cloud": "aws",
             "region": "us-east-1",
         },
+        tags={"benchmark-run": RUN_ID},
         timeout=300,
     )
     index = pc.index(name=INDEX_NAME)
@@ -171,4 +176,6 @@ try:
         print(f"{name:16s} mean NDCG@10 = {sum(values) / len(values):.3f}")
 finally:
     if pc.indexes.exists(INDEX_NAME):
-        pc.indexes.delete(name=INDEX_NAME)
+        tags = pc.indexes.describe(name=INDEX_NAME).tags or {}
+        if tags.get("benchmark-run") == RUN_ID:
+            pc.indexes.delete(name=INDEX_NAME)
